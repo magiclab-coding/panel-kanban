@@ -14,7 +14,10 @@
 <select id="priority" aria-label="Filtrar por prioridad"><option value="">Todas las prioridades</option><option>Alta</option><option>Normal</option><option>Baja</option></select>
 <button id="newTask" class="primary">＋ Tarea</button><button id="newProject">＋ Proyecto</button>
 </div>
-<div id="notice" role="status" class="muted"></div><aside id="welcome" hidden><h2>Empieza por un proyecto</h2><p>Crea una ficha con el enlace al repositorio y pulsa «Actualizar desde GitHub» para incorporar sus incidencias. También puedes importar una copia.</p></aside><section id="page" aria-label="Vista actual"></section>
+<details id="githubPanel"><summary>Gestionar incidencias en GitHub</summary><div id="githubTools"><p>Repositorio conectado · magiclab-coding/panel-kanban</p>
+<div class="actions"><button id="login">Conectar GitHub</button><button id="logout">Cerrar sesión</button></div><p id="device" role="status"></p>
+<form id="issueCreate"><label>Título de la incidencia pública<input name="title" maxlength="200" required></label><button>Crear en GitHub</button></form>
+<form id="issueState"><label>Número de incidencia<input name="number" type="number" min="1" required></label><select name="state" aria-label="Estado remoto"><option value="closed">Cerrar</option><option value="open">Reabrir</option></select><button>Aplicar en GitHub</button></form><p id="remoteStatus" role="status"></p></div></details><div id="notice" role="status" class="muted"></div><aside id="welcome" hidden><h2>Empieza por un proyecto</h2><p>Crea una ficha con el enlace al repositorio y pulsa «Actualizar desde GitHub» para incorporar sus incidencias. También puedes importar una copia.</p></aside><section id="page" aria-label="Vista actual"></section>
 <p class="muted">Los cambios locales se guardan en este navegador. Exporta una copia para trasladar los datos.</p>
 <div class="actions"><button id="sync">Actualizar desde GitHub</button><button id="backup">Exportar JSON</button><button id="restore">Importar copia</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 </main>
@@ -153,6 +156,66 @@ function render() {
   }
 }
 
+const originApp="https://panel-kanban.vercel.app";
+async function requestGitHub(payload) {
+  const response=await fetch("/api/github",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const result=await response.json();
+  if(!response.ok) throw new Error(result.error||"No se pudo completar la operación");
+  return result;
+}
+if(location.origin!==originApp) {
+  $("githubTools").innerHTML='<p><a href="https://panel-kanban.vercel.app/">Abrir la aplicación con conexión privada a GitHub</a></p>';
+} else {
+  let attempt=0;
+  $("login").onclick=async()=>{
+    const current=++attempt;
+    $("login").disabled=true;
+    try {
+      const session=await requestGitHub({action:"start"});
+      const message=$("device");
+      const link=document.createElement("a");
+      link.href="https://github.com/login/device"; link.target="_blank"; link.rel="noopener noreferrer"; link.textContent="Abrir GitHub";
+      message.textContent="Introduce en GitHub el código "+session.code+" · ";
+      message.append(link);
+      let interval=Math.max(5,session.interval||5);
+      const expires=Date.now()+session.expires*1000;
+      while(current===attempt && Date.now()<expires) {
+        await new Promise(resolve=>setTimeout(resolve,interval*1000));
+        if(current!==attempt) return;
+        const result=await requestGitHub({action:"poll"});
+        if(result.status==="ready") {message.textContent="Sesión iniciada.";return;}
+        if(result.status==="slow_down") interval+=5;
+        else if(result.status!=="authorization_pending") throw new Error("Autorización finalizada. Vuelve a conectar.");
+      }
+      if(current===attempt) message.textContent="El código ha caducado.";
+    } catch(error) {$("device").textContent=error.message;} finally {$("login").disabled=false;}
+  };
+  $("logout").onclick=async()=>{
+    ++attempt;
+    try {await requestGitHub({action:"logout"});$("device").textContent="Sesión cerrada.";} catch(error){$("device").textContent=error.message;}
+  };
+  async function remoteChange(event) {
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector("button");
+    button.disabled=true;
+    try {
+      const creating=form.id==="issueCreate";
+      const result=await requestGitHub(creating?{action:"create",title:form.elements.title.value}:{action:"state",number:Number(form.elements.number.value),state:form.elements.state.value});
+      const next=structuredClone(data);
+      const url="https://github.com/magiclab-coding/panel-kanban";
+      let project=next.projects.find(item=>item.url.replace(/\/$/,"")===url);
+      if(!project){project={id:crypto.randomUUID(),name:"Panel Kanban",url,notes:"",state:"progress",priority:"Normal",start:"",end:"",archived:false,source:"github"};next.projects.push(project);}
+      let task=next.tasks.find(item=>item.url===result.url);
+      if(!task){task={id:String(result.id),project:project.id,notes:"",priority:"Normal",start:"",end:"",source:"github",state:"todo"};next.tasks.push(task);}
+      Object.assign(task,{title:result.title,ref:result.number,url:result.url,state:result.state==="closed"?"done":task.state==="done"?"todo":task.state});
+      commit(next,"Actualizada en GitHub · #"+result.number);
+      const link=document.createElement("a"); link.href=result.url;link.textContent="#"+result.number+" · "+result.title; link.target="_blank";link.rel="noopener noreferrer";
+      $("remoteStatus").textContent=(result.state==="closed"?"Cerrada":"Abierta")+" en GitHub · ";$("remoteStatus").append(link);
+      if(creating){form.reset();$("issueState").elements.number.value=result.number;}
+    } catch(error){$("remoteStatus").textContent=error.message;} finally {button.disabled=false;}
+  }
+  $("issueCreate").onsubmit=remoteChange;$("issueState").onsubmit=remoteChange;
+}
 async function readIssues(path) {
   const issues = [];
   let page = 1;
