@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Kanban</title>
+<style>
+:root{font:16px/1.45 system-ui,sans-serif;color:#17233b;background:#f4f6fb;--blue:#244ed8;--line:#dce3f0}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer;background:white;border:1px solid var(--line);border-radius:9px;padding:.55rem .8rem;color:inherit}button:hover{border-color:var(--blue)}button:focus-visible,a:focus-visible{outline:3px solid #728aff;outline-offset:2px}.primary,nav button[aria-current=true]{background:var(--blue);color:white;border-color:var(--blue)}header{background:#121d36;color:#fff;padding:1.5rem max(4vw,16px)}header small{color:#acbae0}h1{margin:.22rem 0;font-size:clamp(2rem,4vw,3rem);letter-spacing:-.06em}header p{margin:0;color:#d4def9}main{max-width:1550px;margin:auto;padding:1.3rem max(4vw,16px)}nav,.toolbar,.actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}nav{margin:1rem 0}.toolbar{margin:1rem 0}.toolbar input{flex:1;min-width:170px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem}.stat{background:white;border:1px solid var(--line);border-radius:13px;padding:.65rem .9rem;text-align:left}.stat b{display:block;font-size:1.55rem}.board{display:grid;grid-template-columns:repeat(5,minmax(205px,1fr));gap:.7rem;overflow:auto;padding-bottom:.6rem}.column{min-height:180px;background:#eaf0fa;border-radius:12px;padding:.65rem;border-top:4px solid var(--accent)}.column.over{background:#dce7ff}.column h2{font-size:.96rem;margin:.25rem 0 .75rem;display:flex;justify-content:space-between}.card{background:white;border:1px solid var(--line);border-radius:9px;margin:.45rem 0;padding:.65rem;overflow-wrap:anywhere}.card button{display:block;width:100%;text-align:left;border:0;padding:0;font-weight:650;background:transparent}.card small,.muted{color:#505e78}.pill{display:inline-block;background:#eef2ff;color:#25439d;padding:.12rem .45rem;border-radius:20px;font-size:.81rem}.urgent{color:#932733;background:#ffe8eb}.empty{color:#52617d;padding:.6rem}.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:.6rem}.list .card{margin:0}.scroll{overflow:auto;background:white;border:1px solid var(--line);border-radius:12px}.timeline{min-width:650px}.g-row{display:grid;grid-template-columns:235px 1fr;border-bottom:1px solid var(--line);min-height:45px;align-items:center}.g-name{border:0;text-align:left;overflow-wrap:anywhere}.track{position:relative;height:100%;min-height:45px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(12.5% - 1px),#e3e9f4 calc(12.5% - 1px),#e3e9f4 12.5%)}.bar{position:absolute;height:22px;top:11px;padding:0;border:0;border-radius:5px;background:var(--accent);min-width:4px}.ticks{display:flex;justify-content:space-between;padding:.5rem;font-size:.8rem}input,select,textarea{border:1px solid #c9d4e8;border-radius:8px;padding:.55rem;background:white;color:inherit;max-width:100%}textarea{min-height:90px}dialog{border:1px solid var(--line);border-radius:15px;width:min(590px,calc(100% - 24px));max-height:90vh;padding:1.2rem;color:inherit}dialog::backdrop{background:#111b38aa}form{display:grid;gap:.65rem}label{display:grid;gap:.2rem}fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:.6rem}fieldset>*{min-width:0}a{color:#2148be}#notice{min-height:1.5em;margin:.4rem 0}#page h2{margin:.7rem 0}@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.board{grid-template-columns:repeat(5,minmax(210px,75vw));scroll-snap-type:x proximity}.column{scroll-snap-align:start}}
+</style>
+<header><small>ESPACIO DE PROYECTOS</small><h1>Panel Kanban</h1><p>Proyectos, incidencias y planificación en un solo panel.</p></header>
+<main>
+<div class="stats" id="stats"></div>
+<nav id="nav" aria-label="Vistas"></nav>
+<div class="toolbar">
+<input id="query" type="search" placeholder="Buscar por nombre, nota o incidencia" aria-label="Buscar">
+<select id="project" aria-label="Filtrar por proyecto"></select>
+<select id="priority" aria-label="Filtrar por prioridad"><option value="">Todas las prioridades</option><option>Alta</option><option>Normal</option><option>Baja</option></select>
+<button id="newTask" class="primary">＋ Tarea</button><button id="newProject">＋ Proyecto</button>
+</div>
+<div id="notice" role="status" class="muted"></div><aside id="welcome" hidden><h2>Empieza por un proyecto</h2><p>Crea una ficha con el enlace al repositorio y pulsa «Actualizar desde GitHub» para incorporar sus incidencias. También puedes importar una copia.</p></aside><section id="page" aria-label="Vista actual"></section>
+<p class="muted">Los cambios locales se guardan en este navegador. Exporta una copia para trasladar los datos.</p>
+<div class="actions"><button id="sync">Actualizar desde GitHub</button><button id="backup">Exportar JSON</button><button id="restore">Importar copia</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+</main>
+<dialog id="editor"><form id="form"><h2 id="editorTitle"></h2>
+<label>Nombre<input name="title" required maxlength="200"></label>
+<label id="parentLabel">Proyecto<select name="parent"></select></label>
+<fieldset><label>Estado<select name="state"></select></label><label>Prioridad<select name="priority"><option>Alta</option><option>Normal</option><option>Baja</option></select></label></fieldset>
+<fieldset><label>Inicio<input name="start" type="date"></label><label>Fin<input name="end" type="date"></label></fieldset>
+<label>Enlace a repositorio, incidencia, pull request o archivo<input name="url" type="url" placeholder="https://"></label>
+<label>Notas, bloqueos y próximos pasos<textarea name="notes"></textarea></label>
+<a id="openLink" target="_blank" rel="noopener noreferrer" hidden>Abrir enlace</a>
+<div class="actions"><button class="primary">Guardar</button><button type="button" id="archive">Archivar</button><button type="button" id="cancel">Cancelar</button></div>
+</form></dialog>
+<script id="seed" type="application/json">{"projects":[],"tasks":[],"activity":[]}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const states = [
+  ["todo","Pendiente","#5b6b85"], ["progress","En curso","#305bdc"],
+  ["blocked","Bloqueado","#b63149"], ["review","En revisión","#8153bb"],
+  ["done","Hecho","#187857"]
+];
+const views = [["board","Kanban"],["gantt","Gantt"],["projects","Proyectos"],["archive","Archivo"],["activity","Actividad"]];
+const key = "panel-kanban-v1";
+const seed = JSON.parse($("seed").textContent);
+const esc = value => String(value ?? "").replace(/[&<>"']/g,char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const normalize = value => String(value).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
+const safeUrl = value => { try { const url = new URL(value); return ["https:","http:"].includes(url.protocol) ? url.href : ""; } catch { return ""; } };
+const byProject = id => data.projects.find(project => project.id === id);
+const status = id => states.find(state => state[0] === id) || states[0];
+const day = 86400000;
+const asDay = value => Date.parse(value+"T00:00:00Z");
+const validDate = value => value === "" || (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(asDay(value)) && new Date(asDay(value)).toISOString().slice(0,10) === value);
+const validRow = item => item && ["id","url","notes","state","priority","start","end"].every(field => typeof item[field] === "string")
+  && states.some(state => state[0] === item.state) && ["Alta","Normal","Baja"].includes(item.priority)
+  && validDate(item.start) && validDate(item.end) && (!(item.start && item.end) || item.start <= item.end)
+  && (!item.url || safeUrl(item.url));
+function validData(value) {
+  if (!value || !["projects","tasks","activity"].every(field => Array.isArray(value[field]))) return false;
+  const projectIds = new Set(value.projects.map(item => item?.id));
+  const taskIds = new Set(value.tasks.map(item => item?.id));
+  return projectIds.size === value.projects.length && taskIds.size === value.tasks.length
+    && value.projects.every(item => validRow(item) && typeof item.name === "string" && typeof item.archived === "boolean")
+    && value.tasks.every(item => validRow(item) && typeof item.title === "string" && projectIds.has(item.project)
+      && (item.archived === undefined || typeof item.archived === "boolean"))
+    && value.activity.every(item => item && typeof item.text === "string" && Number.isFinite(Date.parse(item.at)));
+}
+let data = seed;
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (validData(saved)) data = saved;
+} catch { $("notice").textContent = "No se pudo leer el guardado local."; }
+let view = "board", editType = "", editId = "", dragged = "", stateFilter = "";
+const fields = $("form").elements;
+function commit(next, message) {
+  next.activity.unshift({at:new Date().toISOString(),text:message});
+  try { localStorage.setItem(key,JSON.stringify(next)); }
+  catch { $("notice").textContent = "No se pudo guardar. Revisa el almacenamiento del navegador."; return false; }
+  data = next;
+  render();
+  $("notice").textContent = message;
+  return true;
+}
+const activeTask = item => !item.archived && !byProject(item.project)?.archived;
+function matches(item) {
+  const project = item.project ? byProject(item.project) : item;
+  const query = normalize($("query").value.trim());
+  return (!$("project").value || project?.id === $("project").value)
+    && (!$("priority").value || item.priority === $("priority").value)
+    && normalize([item.title,item.name,item.notes,item.ref ? "#"+item.ref : "",project?.name].filter(Boolean).join(" ")).includes(query);
+}
+function card(item,type) {
+  const name = item.title || item.name;
+  const parent = type === "task" ? byProject(item.project)?.name : "";
+  const ref = item.ref ? " · #"+esc(item.ref) : "";
+  const date = item.end ? " · "+esc(item.end) : "";
+  return '<article class="card" '+(type === "task" && view === "board" ? 'draggable="true"' : "")+' data-id="'+esc(item.id)+'"><button data-edit="'+type+'" data-id="'+esc(item.id)+'">'+esc(name)+'</button><small>'+esc(parent || status(item.state)[1])+ref+date+'</small><div><span class="pill '+(item.priority==="Alta"?"urgent":"")+'">'+esc(item.priority)+'</span>'+(item.source==="github"?' <small>GitHub</small>':"")+'</div></article>';
+}
+function timeline(rows) {
+  const scheduled = rows.filter(row => row.item.start || row.item.end);
+  const missing = rows.filter(row => !row.item.start && !row.item.end);
+  let html = "";
+  if (scheduled.length) {
+    const min = Math.min(...scheduled.map(row => asDay(row.item.start || row.item.end)));
+    const max = Math.max(...scheduled.map(row => asDay(row.item.end || row.item.start))) + day;
+    const span = Math.max(8*day,max-min);
+    const ticks = Array.from({length:9},(_,i) => new Date(min+Math.floor(span/day*i/8)*day).toISOString().slice(5,10));
+    html = '<div class="scroll"><div class="timeline"><div class="g-row"><strong class="g-name">Proyecto o tarea</strong><div class="ticks">'+ticks.map(tick => '<span>'+tick+'</span>').join("")+'</div></div>';
+    for (const {item,type} of scheduled) {
+      const start = asDay(item.start || item.end);
+      const end = asDay(item.end || item.start)+day;
+      const name = esc(item.title || item.name);
+      const edit = ' data-edit="'+type+'" data-id="'+esc(item.id)+'"';
+      html += '<div class="g-row"><button class="g-name"'+edit+'>'+name+'</button><div class="track"><button class="bar" aria-label="'+name+'" title="'+esc(item.start || item.end)+' · '+esc(item.end || item.start)+'"'+edit+' style="left:'+((start-min)/span*100)+'%;width:'+((end-start)/span*100)+'%;--accent:'+status(item.state)[2]+'"></button></div></div>';
+    }
+    html += '</div></div>';
+  }
+  if (missing.length) html += '<h2>Sin fechas · '+missing.length+'</h2><div class="list">'+missing.map(row => card(row.item,row.type)).join("")+'</div>';
+  return html || '<p class="empty">No hay elementos para estos filtros.</p>';
+}
+function render() {
+  $("welcome").hidden = data.projects.length > 0;
+  const selected = $("project").value;
+  $("project").innerHTML = '<option value="">Todos los proyectos</option>'+data.projects.filter(item => view==="archive" || !item.archived).map(item => '<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>').join("");
+  if ([...$("project").options].some(option => option.value === selected)) $("project").value = selected;
+  const active = data.tasks.filter(activeTask);
+  const projects = data.projects.filter(item => !item.archived && matches(item));
+  const tasks = active.filter(matches).filter(item => !stateFilter || view !== "board" || stateFilter === item.state);
+  const now = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Madrid"}).format(new Date());
+  const metrics = [["projects","Proyectos activos",data.projects.filter(item => !item.archived).length],["all","Tareas abiertas",active.filter(item=>item.state!=="done").length],["blocked","Bloqueadas",active.filter(item=>item.state==="blocked").length],["late","Vencidas",active.filter(item=>item.state!=="done" && item.end && item.end<now).length]];
+  $("stats").innerHTML = metrics.map(([id,label,count])=>'<button class="stat" data-metric="'+id+'"><b>'+count+'</b>'+label+'</button>').join("");
+  $("nav").innerHTML = views.map(([id,label])=>'<button data-view="'+id+'" aria-current="'+(view===id)+'">'+label+'</button>').join("");
+  switch (view) {
+    case "board": {
+      const visible = window.metric === "late" ? tasks.filter(item=>item.state!=="done" && item.end && item.end<now) : window.metric === "all" ? tasks.filter(item=>item.state!=="done") : tasks;
+      $("page").innerHTML = (window.metric ? '<p><button data-view="board">Quitar filtro de resumen</button></p>' : "")+'<div class="board">'+states.map(([id,label,color])=>{
+        const rows = visible.filter(item=>item.state===id);
+        return '<section class="column" data-drop="'+id+'" style="--accent:'+color+'"><h2>'+label+' <span>'+rows.length+'</span></h2>'+(rows.map(item=>card(item,"task")).join("") || '<p class="empty">Sin tareas</p>')+'</section>';
+      }).join("")+'</div>';
+      break;
+    }
+    case "gantt":
+      $("page").innerHTML = timeline([...projects.map(item=>({item,type:"project"})),...tasks.map(item=>({item,type:"task"}))]);
+      break;
+    case "projects":
+      $("page").innerHTML = '<div class="list">'+projects.map(item=>card(item,"project")).join("")+'</div>'+(projects.length?"":'<p class="empty">Sin proyectos para estos filtros.</p>');
+      break;
+    case "archive": {
+      const archived = [...data.projects.filter(item=>item.archived&&matches(item)).map(item=>card(item,"project")),...data.tasks.filter(item=>item.archived&&matches(item)).map(item=>card(item,"task"))];
+      $("page").innerHTML = archived.length ? '<div class="list">'+archived.join("")+'</div>' : '<p class="empty">El archivo está vacío para estos filtros.</p>';
+      break;
+    }
+    case "activity":
+      $("page").innerHTML = data.activity.length ? '<ol>'+data.activity.map(item=>'<li>'+esc(item.text)+' <small class="muted">'+esc(new Date(item.at).toLocaleString("es-ES",{timeZone:"Europe/Madrid"}))+'</small></li>').join("")+'</ol>' : '<p class="empty">Los cambios que hagas en el panel aparecerán aquí.</p>';
+      break;
+  }
+}
+
+async function readIssues(path) {
+  const issues = [];
+  let page = 1;
+  for (;;) {
+    const url = "https://api.github.com/repos/"+path+"/issues?state=all&per_page=100&page="+page;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("GitHub respondió "+response.status+" para "+path);
+    const batch = await response.json();
+    issues.push(...batch.filter(item => !item.pull_request));
+    if (batch.length < 100) return issues;
+    page++;
+  }
+}
+$("sync").onclick = async () => {
+  const button = $("sync");
+  button.disabled = true;
+  try {
+    const projects = data.projects.filter(p => !p.archived && (!$("project").value || p.id === $("project").value));
+    let count = 0;
+    for (const project of projects) {
+      const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/i.exec(project.url);
+      if (!match) continue;
+      const issues = await readIssues(match[1]);
+      const next = structuredClone(data);
+      for (const issue of issues) {
+        const old = next.tasks.find(item => item.project === project.id && (item.url === issue.html_url || item.id === String(issue.id)));
+        const item = old || {id:String(issue.id),project:project.id,notes:"",state:"todo",priority:"Normal",start:"",end:"",source:"github"};
+        Object.assign(item,{title:issue.title,url:issue.html_url,ref:issue.number,state:issue.state==="closed"?"done":item.state==="done"?"todo":item.state});
+        if (!old) next.tasks.push(item);
+      }
+      if (!commit(next,project.name+" · "+issues.length+" incidencias leídas de GitHub")) return;
+      count++;
+    }
+    $("notice").textContent=count ? count+" repositorios actualizados." : "Añade la URL de un repositorio público a la ficha del proyecto.";
+  } catch(error) { $("notice").textContent=error.message; }
+  finally { button.disabled=false; }
+};
+function openEditor(type,id="") {
+  editType=type;
+  editId=id;
+  const task = type==="task";
+  const item = (task ? data.tasks : data.projects).find(row=>row.id===id);
+  const parents = data.projects.filter(project=>!project.archived || project.id===item?.project);
+  if (task && !parents.length) { $("notice").textContent="Crea o recupera un proyecto antes de añadir una tarea."; return; }
+  $("form").reset();
+  $("editorTitle").textContent=(id?"Editar ":"Crear ")+(task?"tarea":"proyecto");
+  $("parentLabel").hidden=!task;
+  $("parentLabel").style.display=task?"grid":"none";
+  fields.parent.innerHTML=parents.map(project=>'<option value="'+esc(project.id)+'">'+esc(project.name)+'</option>').join("");
+  if (task && parents.some(project=>project.id===(item?.project||$("project").value))) fields.parent.value=item?.project||$("project").value;
+  fields.state.innerHTML=states.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join("");
+  for (const field of ["state","priority","start","end","url","notes"]) fields[field].value=item?.[field] ?? ({state:"todo",priority:"Normal"}[field]||"");
+  fields.title.value=item?.title||item?.name||"";
+  const link=safeUrl(item?.url);
+  $("openLink").hidden=!link;
+  $("openLink").href=link||"#";
+  $("archive").hidden=!item;
+  $("archive").textContent=item?.archived?"Recuperar":"Archivar";
+  $("editor").showModal();
+}
+$("newTask").onclick=()=>openEditor("task");
+$("newProject").onclick=()=>openEditor("project");
+$("cancel").onclick=()=>$("editor").close();
+fields.end.oninput=fields.start.oninput=()=>fields.end.setCustomValidity("");
+fields.url.oninput=()=>fields.url.setCustomValidity("");
+$("form").onsubmit=event=>{
+  event.preventDefault();
+  if (!fields.title.value.trim()) { fields.title.setCustomValidity("Escribe un nombre."); fields.title.reportValidity(); return; }
+  if (fields.start.value && fields.end.value && fields.start.value>fields.end.value) { fields.end.setCustomValidity("El fin debe ser igual o posterior al inicio."); fields.end.reportValidity(); return; }
+  if (fields.url.value && !safeUrl(fields.url.value)) { fields.url.setCustomValidity("Introduce una dirección http o https."); fields.url.reportValidity(); return; }
+  const next=structuredClone(data);
+  const task=editType==="task";
+  const rows=task?next.tasks:next.projects;
+  const old=rows.find(item=>item.id===editId);
+  const item={archived:false,source:"local",...old,id:editId||crypto.randomUUID()};
+  const name=fields.title.value.trim();
+  if (task) Object.assign(item,{title:name,project:fields.parent.value});
+  else item.name=name;
+  for (const field of ["state","priority","start","end","url","notes"]) item[field]=fields[field].value;
+  if (old) rows[rows.indexOf(old)]=item;
+  else rows.push(item);
+  if (commit(next,(old?"Editado · ":"Creado · ")+name)) $("editor").close();
+};
+fields.title.oninput=()=>fields.title.setCustomValidity("");
+$("archive").onclick=()=>{
+  const next=structuredClone(data);
+  const item=(editType==="task"?next.tasks:next.projects).find(row=>row.id===editId);
+  item.archived=!item.archived;
+  if (commit(next,(item.archived?"Archivado · ":"Recuperado · ")+(item.title||item.name))) $("editor").close();
+};
+document.addEventListener("click",event=>{
+  const button=event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.view) { view=button.dataset.view; stateFilter=""; window.metric=""; render(); }
+  if (button.dataset.metric) {
+    window.metric=button.dataset.metric;
+    stateFilter=window.metric==="blocked"?"blocked":"";
+    view=window.metric==="projects"?"projects":"board";
+    $("query").value=$("project").value=$("priority").value="";
+    render();
+  }
+  if (button.dataset.edit) openEditor(button.dataset.edit,button.dataset.id);
+});
+for (const id of ["query","project","priority"]) $(id).addEventListener("input",render);
+$("page").ondragstart=event=>{
+  const item=event.target.closest('[draggable="true"]');
+  if (!item) return;
+  dragged=item.dataset.id;
+  event.dataTransfer.setData("text/plain",dragged);
+};
+$("page").ondragover=event=>{
+  const column=event.target.closest("[data-drop]");
+  if (!dragged || !column) return;
+  event.preventDefault();
+  column.classList.add("over");
+};
+$("page").ondragleave=event=>{
+  const column=event.target.closest("[data-drop]");
+  if (column && !column.contains(event.relatedTarget)) column.classList.remove("over");
+};
+$("page").ondragend=()=>{ dragged=""; document.querySelectorAll(".over").forEach(column=>column.classList.remove("over")); };
+$("page").ondrop=event=>{
+  const column=event.target.closest("[data-drop]");
+  if (!column || !dragged) return;
+  event.preventDefault();
+  column.classList.remove("over");
+  const next=structuredClone(data);
+  const item=next.tasks.find(task=>task.id===dragged);
+  dragged="";
+  if (!item || item.state===column.dataset.drop) return;
+  item.state=column.dataset.drop;
+  commit(next,item.title+" · "+status(item.state)[1]);
+};
+$("backup").onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="panel-karma-copia.json";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$("restore").onclick=()=>$("file").click();
+$("file").onchange=async event=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if (!file) return;
+  try {
+    const next=JSON.parse(await file.text());
+    if (!validData(next)) throw new Error("Formato de copia no válido");
+    if (confirm("¿Sustituir los datos actuales con esta copia?")) commit(next,"Se ha importado una copia.");
+  } catch { $("notice").textContent="La copia no tiene un formato válido de Panel Kanban."; }
+};
+render();
+</script>
+</html>
